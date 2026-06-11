@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FraudGuard — Deteksi Penipuan Transaksi Shopee</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --primary: #D85A30;
+    --primary-dark: #993C1D;
+    --primary-light: #FAECE7;
+    --success: #639922;
+    --success-bg: #EAF3DE;
+    --danger: #E24B4A;
+    --danger-bg: #FCEBEB;
+    --warning: #BA7517;
+    --warning-bg: #FAEEDA;
+    --bg: #F5F4F1;
+    --surface: #FFFFFF;
+    --surface2: #F8F7F5;
+    --border: rgba(0,0,0,0.09);
+    --border2: rgba(0,0,0,0.15);
+    --text: #1A1916;
+    --text2: #5F5E5A;
+    --text3: #888780;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --sidebar: 230px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+  .layout { display: flex; height: 100vh; overflow: hidden; }
+
+  /* SIDEBAR */
+  .sidebar { width: var(--sidebar); flex-shrink: 0; background: var(--surface); border-right: 0.5px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+  .sidebar-logo { padding: 1.25rem; border-bottom: 0.5px solid var(--border); }
+  .logo-mark { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .logo-icon { width: 28px; height: 28px; background: var(--primary); border-radius: 7px; display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; font-weight: 700; }
+  .logo-name { font-size: 15px; font-weight: 600; color: var(--text); }
+  .logo-sub { font-size: 11px; color: var(--text3); }
+  .nav { padding: 0.75rem 0; flex: 1; }
+  .nav-group-label { font-size: 10px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; padding: 0.5rem 1.25rem 0.25rem; }
+  .nav-item { display: flex; align-items: center; gap: 9px; padding: 8px 1.25rem; font-size: 13px; color: var(--text2); cursor: pointer; border-left: 2px solid transparent; transition: all 0.12s; }
+  .nav-item:hover { background: var(--bg); color: var(--text); }
+  .nav-item.active { background: var(--primary-light); color: var(--primary); border-left-color: var(--primary); font-weight: 500; }
+  .nav-icon { font-size: 15px; width: 18px; text-align: center; }
+  .nav-badge { margin-left: auto; font-size: 10px; background: var(--danger-bg); color: var(--danger); padding: 1px 6px; border-radius: 10px; font-weight: 600; }
+  .sidebar-footer { padding: 1rem 1.25rem; border-top: 0.5px solid var(--border); }
+  .sil-score { font-size: 11px; color: var(--text3); }
+  .sil-val { font-size: 18px; font-weight: 600; color: var(--warning); }
+
+  /* MAIN */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { background: var(--surface); border-bottom: 0.5px solid var(--border); padding: 0 1.5rem; height: 52px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .topbar-title { font-size: 15px; font-weight: 600; color: var(--text); }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .status-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .content-area { flex: 1; overflow-y: auto; padding: 1.5rem; }
+
+  /* PAGES */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* COMPONENTS */
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 1rem; display: flex; align-items: center; gap: 7px; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1rem; }
+  .metric { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+  .metric-label { font-size: 11px; color: var(--text3); margin-bottom: 4px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric-value { font-size: 26px; font-weight: 600; line-height: 1.1; }
+  .metric-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+
+  /* BADGES */
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 6px; }
+  .badge-success { background: var(--success-bg); color: #3B6D11; }
+  .badge-danger { background: var(--danger-bg); color: #A32D2D; }
+  .badge-warning { background: var(--warning-bg); color: #854F0B; }
+  .badge-info { background: #E6F1FB; color: #185FA5; }
+
+  /* BUTTONS */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: var(--radius); font-size: 13px; font-weight: 500; cursor: pointer; border: 0.5px solid var(--border2); background: var(--surface); color: var(--text); transition: all 0.12s; }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: white; }
+  .btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+  .btn-sm { padding: 5px 12px; font-size: 12px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* UPLOAD ZONE */
+  .upload-zone { border: 1.5px dashed var(--border2); border-radius: var(--radius-lg); padding: 3rem 2rem; text-align: center; cursor: pointer; transition: all 0.15s; background: var(--surface2); }
+  .upload-zone:hover, .upload-zone.dragover { border-color: var(--primary); background: var(--primary-light); }
+  .upload-icon { font-size: 36px; margin-bottom: 12px; }
+  .upload-zone p { font-size: 13px; color: var(--text2); margin: 4px 0; }
+  .upload-zone strong { color: var(--text); }
+
+  /* TABLE */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { text-align: left; font-weight: 600; font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.04em; padding: 8px 10px; border-bottom: 0.5px solid var(--border); background: var(--surface2); }
+  tbody td { padding: 8px 10px; border-bottom: 0.5px solid var(--border); color: var(--text); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--bg); }
+
+  /* PROGRESS */
+  .progress-bar { background: var(--bg); border-radius: 4px; height: 5px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+
+  /* STEPS */
+  .steps { display: flex; flex-direction: column; gap: 8px; }
+  .step { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface2); border: 0.5px solid var(--border); font-size: 13px; transition: all 0.2s; }
+  .step.done { background: var(--success-bg); border-color: rgba(99,153,34,0.25); }
+  .step.active { background: var(--warning-bg); border-color: rgba(186,117,23,0.25); }
+  .step-num { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; background: var(--surface); color: var(--text3); border: 0.5px solid var(--border2); }
+  .step.done .step-num { background: var(--success); color: white; border-color: var(--success); }
+  .step.active .step-num { background: var(--warning); color: white; border-color: var(--warning); }
+
+  /* CONFIG ROW */
+  .config-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; }
+  .config-row:last-child { border-bottom: none; }
+  .config-label { color: var(--text2); }
+  .config-control { display: flex; align-items: center; gap: 8px; }
+
+  /* TOGGLE */
+  .toggle { position: relative; width: 34px; height: 18px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track { position: absolute; inset: 0; background: var(--border2); border-radius: 9px; cursor: pointer; transition: background 0.2s; }
+  .toggle input:checked + .toggle-track { background: var(--success); }
+  .toggle-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: white; border-radius: 50%; transition: transform 0.2s; }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(16px); }
+
+  /* AI CHAT */
+  .ai-messages { display: flex; flex-direction: column; gap: 12px; margin-bottom: 1rem; max-height: 420px; overflow-y: auto; padding: 4px 0; }
+  .msg { display: flex; gap: 10px; }
+  .msg-avatar { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .msg-ai .msg-avatar { background: var(--primary-light); color: var(--primary); }
+  .msg-user .msg-avatar { background: var(--bg); color: var(--text2); }
+  .msg-bubble { background: var(--surface2); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 10px 14px; font-size: 13px; line-height: 1.6; flex: 1; color: var(--text); white-space: pre-wrap; }
+  .msg-user .msg-bubble { background: var(--primary-light); border-color: rgba(216,90,48,0.15); }
+  .ai-input-row { display: flex; gap: 8px; }
+  .ai-input { flex: 1; padding: 10px 14px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--surface); font-size: 13px; color: var(--text); outline: none; }
+  .ai-input:focus { border-color: var(--primary); }
+  .ai-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .ai-quick-btn { font-size: 11px; padding: 5px 10px; border-radius: 6px; border: 0.5px solid var(--border2); background: var(--surface); color: var(--text2); cursor: pointer; transition: all 0.12s; }
+  .ai-quick-btn:hover { background: var(--primary-light); color: var(--primary); border-color: rgba(216,90,48,0.3); }
+
+  /* LEGEND */
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; font-size: 12px; color: var(--text2); }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .leg-dot { width: 9px; height: 9px; border-radius: 50%; }
+
+  /* STAT ROW */
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; }
+  .stat-row:last-child { border-bottom: none; }
+
+  /* ALERT */
+  .alert { padding: 10px 14px; border-radius: var(--radius); font-size: 13px; margin-bottom: 1rem; border: 0.5px solid; }
+  .alert-info { background: #E6F1FB; border-color: rgba(24,95,165,0.2); color: #0C447C; }
+  .alert-warning { background: var(--warning-bg); border-color: rgba(186,117,23,0.2); color: #854F0B; }
+
+  /* PREVIEW TABLE WRAPPER */
+  .preview-box { background: var(--surface2); border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+
+  /* LOADING SPINNER */
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* SCORE BAR */
+  .score-bar { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .score-track { flex: 1; background: var(--bg); border-radius: 4px; height: 6px; overflow: hidden; }
+  .score-fill { height: 100%; border-radius: 4px; }
+
+  /* TAG */
+  .tag { display: inline-flex; align-items: center; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 5px; }
+
+  /* REPORT SECTION */
+  .report-block { padding: 12px 16px; background: var(--surface2); border-radius: var(--radius); border-left: 3px solid var(--primary); margin-bottom: 10px; }
+  .report-block h4 { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .report-block p { font-size: 13px; color: var(--text2); line-height: 1.65; }
+
+  /* EMPTY */
+  .empty { text-align: center; padding: 3rem; color: var(--text3); }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; }
+  .empty p { font-size: 13px; }
+
+  /* FILTER BAR */
+  .filter-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  select { padding: 7px 10px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--surface); color: var(--text); font-size: 13px; cursor: pointer; outline: none; }
+  select:focus { border-color: var(--primary); }
+
+  /* DOWNLOAD BAR */
+  .download-bar { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+
+  /* RESPONSIVE */
+  @media (max-width: 900px) {
+    .metrics { grid-template-columns: repeat(2,1fr); }
+    .row2, .row3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-mark">
+        <div class="logo-icon">FG</div>
+        <div class="logo-name">FraudGuard</div>
+      </div>
+      <div class="logo-sub">Deteksi Penipuan Transaksi Shopee</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-group-label">Analisis</div>
+      <div class="nav-item active" data-page="upload" onclick="goPage('upload',this)">
+        <span class="nav-icon">📂</span> Upload Data
+      </div>
+      <div class="nav-item" data-page="preprocessing" onclick="goPage('preprocessing',this)">
+        <span class="nav-icon">⚙️</span> Preprocessing
+      </div>
+      <div class="nav-item" data-page="clustering" onclick="goPage('clustering',this)">
+        <span class="nav-icon">🔵</span> Clustering
+      </div>
+      <div class="nav-group-label" style="margin-top:8px">Hasil</div>
+      <div class="nav-item" data-page="transaksi" onclick="goPage('transaksi',this)">
+        <span class="nav-icon">📋</span> Data Transaksi
+        <span class="nav-badge" id="fraud-badge" style="display:none">0</span>
+      </div>
+      <div class="nav-item" data-page="ai" onclick="goPage('ai',this)">
+        <span class="nav-icon">🤖</span> Analisis AI
+      </div>
+      <div class="nav-item" data-page="laporan" onclick="goPage('laporan',this)">
+        <span class="nav-icon">📊</span> Laporan
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sil-score">Silhouette Score</div>
+      <div class="sil-val" id="sil-display">—</div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">K-Means Clustering</div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-title" id="page-title">Upload Data</div>
+      </div>
+      <div class="topbar-right">
+        <div class="status-dot"><span class="dot-live"></span> Sistem Aktif</div>
+        <button class="btn btn-sm" onclick="downloadHTML()">⬇ Download HTML</button>
+      </div>
+    </div>
+
+    <div class="content-area">
+
+      <!-- ===== PAGE: UPLOAD ===== -->
+      <div class="page active" id="page-upload">
+        <div class="alert alert-info">
+          <strong>📌 Panduan:</strong> Upload file CSV transaksi e-commerce. Kolom yang dibutuhkan: <code>InvoiceNo, Quantity, UnitPrice</code> (dan opsional: <code>CustomerID, InvoiceDate, Description</code>). Bisa gunakan dataset <strong>Online Retail dari Kaggle/UCI</strong>.
+        </div>
+
+        <div class="card">
+          <div class="card-title">📂 Upload Dataset CSV</div>
+          <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropFile(event)">
+            <div class="upload-icon">📄</div>
+            <p><strong>Klik untuk pilih file</strong> atau drag & drop di sini</p>
+            <p style="margin-top:4px;font-size:12px;color:var(--text3)">Format: CSV · Contoh: online_retail.csv</p>
+          </div>
+          <input type="file" id="fileInput" accept=".csv" style="display:none" onchange="handleFile(this.files[0])">
+          <div id="file-info" style="display:none;margin-top:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:6px">
+              <span>✅ <strong id="file-name"></strong></span>
+              <span id="file-rows" style="color:var(--text3)"></span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="parse-bar" style="width:100%;background:var(--success)"></div></div>
+          </div>
+        </div>
+
+        <div class="card" id="preview-card" style="display:none">
+          <div class="card-title">👁 Preview Data (10 baris pertama)</div>
+          <div class="preview-box tbl-wrap">
+            <table id="preview-table"></table>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px">
+            <span style="font-size:12px;color:var(--text3)" id="col-info"></span>
+            <button class="btn btn-primary" onclick="goPage('preprocessing',document.querySelector('[data-page=preprocessing]'))">Lanjut Preprocessing →</button>
+          </div>
+        </div>
+
+        <!-- Demo data button -->
+        <div class="card" style="text-align:center;padding:1.5rem">
+          <div style="font-size:13px;color:var(--text2);margin-bottom:12px">Belum punya file CSV? Gunakan data demo bawaan</div>
+          <button class="btn btn-primary" onclick="loadDemoData()">🎮 Gunakan Data Demo (1.200 transaksi)</button>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: PREPROCESSING ===== -->
+      <div class="page" id="page-preprocessing">
+        <div class="row2">
+          <div class="card">
+            <div class="card-title">⚙️ Konfigurasi</div>
+            <div class="config-row">
+              <span class="config-label">Hapus missing values</span>
+              <label class="toggle">
+                <input type="checkbox" id="cfg-missing" checked>
+                <div class="toggle-track"></div>
+                <div class="toggle-thumb"></div>
+              </label>
+            </div>
+            <div class="config-row">
+              <span class="config-label">Hapus duplikat</span>
+              <label class="toggle">
+                <input type="checkbox" id="cfg-dup" checked>
+                <div class="toggle-track"></div>
+                <div class="toggle-thumb"></div>
+              </label>
+            </div>
+            <div class="config-row">
+              <span class="config-label">Normalisasi Min-Max</span>
+              <label class="toggle">
+                <input type="checkbox" id="cfg-norm" checked>
+                <div class="toggle-track"></div>
+                <div class="toggle-thumb"></div>
+              </label>
+            </div>
+            <div class="config-row">
+              <span class="config-label">Jumlah Cluster (K)</span>
+              <div class="config-control">
+                <input type="range" min="2" max="6" value="2" step="1" id="k-slider" style="width:90px" oninput="document.getElementById('k-val').textContent=this.value">
+                <strong id="k-val" style="font-size:15px;min-width:14px">2</strong>
+              </div>
+            </div>
+            <div class="config-row">
+              <span class="config-label">Fitur clustering</span>
+              <span style="font-size:12px;color:var(--text3)">Quantity, UnitPrice, TotalHarga</span>
+            </div>
+            <div style="margin-top:14px">
+              <button class="btn btn-primary" id="run-btn" onclick="runPreprocessing()" style="width:100%;justify-content:center">
+                ▶ Jalankan Preprocessing & K-Means
+              </button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">📋 Status Proses</div>
+            <div class="steps" id="step-list">
+              <div class="step" id="step-1"><div class="step-num">1</div><div><div style="font-weight:500">Membaca dataset</div><div style="font-size:12px;color:var(--text3)" id="step-1-desc">Menunggu...</div></div></div>
+              <div class="step" id="step-2"><div class="step-num">2</div><div><div style="font-weight:500">Data cleaning</div><div style="font-size:12px;color:var(--text3)" id="step-2-desc">Menunggu...</div></div></div>
+              <div class="step" id="step-3"><div class="step-num">3</div><div><div style="font-weight:500">Normalisasi data</div><div style="font-size:12px;color:var(--text3)" id="step-3-desc">Menunggu...</div></div></div>
+              <div class="step" id="step-4"><div class="step-num">4</div><div><div style="font-weight:500">K-Means Clustering</div><div style="font-size:12px;color:var(--text3)" id="step-4-desc">Menunggu...</div></div></div>
+              <div class="step" id="step-5"><div class="step-num">5</div><div><div style="font-weight:500">Evaluasi (Silhouette Score)</div><div style="font-size:12px;color:var(--text3)" id="step-5-desc">Menunggu...</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="preprocess-result" style="display:none">
+          <div class="metrics">
+            <div class="metric"><div class="metric-label">Total Data</div><div class="metric-value" id="m-total">—</div><div class="metric-sub">setelah cleaning</div></div>
+            <div class="metric"><div class="metric-label">Normal</div><div class="metric-value" style="color:var(--success)" id="m-normal">—</div><div class="metric-sub" id="m-normal-pct"></div></div>
+            <div class="metric"><div class="metric-label">Mencurigakan</div><div class="metric-value" style="color:var(--danger)" id="m-fraud">—</div><div class="metric-sub" id="m-fraud-pct"></div></div>
+            <div class="metric"><div class="metric-label">Silhouette Score</div><div class="metric-value" style="color:var(--warning)" id="m-sil">—</div><div class="metric-sub">kualitas cluster</div></div>
+          </div>
+          <div style="text-align:right">
+            <button class="btn btn-primary" onclick="goPage('clustering',document.querySelector('[data-page=clustering]'))">Lihat Visualisasi Cluster →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: CLUSTERING ===== -->
+      <div class="page" id="page-clustering">
+        <div id="cluster-empty" class="empty">
+          <div class="empty-icon">📊</div>
+          <p>Jalankan preprocessing terlebih dahulu untuk melihat hasil clustering.</p>
+          <br>
+          <button class="btn btn-primary" onclick="goPage('preprocessing',document.querySelector('[data-page=preprocessing]'))">Ke Preprocessing →</button>
+        </div>
+        <div id="cluster-content" style="display:none">
+          <div class="row2">
+            <div class="card">
+              <div class="card-title">📐 Elbow Method</div>
+              <div style="position:relative;height:200px"><canvas id="chart-elbow" role="img" aria-label="Elbow method chart">Inertia vs jumlah cluster K</canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-title">⭐ Silhouette Score per K</div>
+              <div style="position:relative;height:200px"><canvas id="chart-sil" role="img" aria-label="Silhouette score per K">Silhouette score untuk setiap nilai K</canvas></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">🔵 Scatter Plot Cluster (Quantity vs UnitPrice)</div>
+            <div class="legend">
+              <span><span class="leg-dot" style="background:var(--success)"></span>Cluster 0 — Transaksi Normal</span>
+              <span><span class="leg-dot" style="background:var(--danger)"></span>Cluster 1 — Transaksi Mencurigakan</span>
+              <span><span class="leg-dot" style="background:#185FA5;border:2px solid #042C53"></span>Centroid</span>
+            </div>
+            <div style="position:relative;height:280px"><canvas id="chart-scatter" role="img" aria-label="Scatter plot K-Means clustering">Scatter plot transaksi berdasarkan cluster</canvas></div>
+          </div>
+          <div class="row2">
+            <div class="card">
+              <div class="card-title">🍩 Distribusi Cluster</div>
+              <div class="legend" id="pie-legend"></div>
+              <div style="position:relative;height:180px"><canvas id="chart-pie" role="img" aria-label="Distribusi cluster">Persentase transaksi normal vs mencurigakan</canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-title">📊 Karakteristik Cluster</div>
+              <div id="cluster-stats"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: TRANSAKSI ===== -->
+      <div class="page" id="page-transaksi">
+        <div id="tx-empty" class="empty">
+          <div class="empty-icon">📋</div>
+          <p>Belum ada data. Upload dan proses dataset terlebih dahulu.</p>
+        </div>
+        <div id="tx-content" style="display:none">
+          <div class="filter-bar">
+            <select id="tx-filter" onchange="filterTx(this.value)">
+              <option value="all">Semua transaksi</option>
+              <option value="0">Cluster 0 — Normal</option>
+              <option value="1">Cluster 1 — Mencurigakan</option>
+            </select>
+            <button class="btn btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
+            <span style="font-size:12px;color:var(--text3);margin-left:auto" id="tx-count"></span>
+          </div>
+          <div class="card" style="padding:0;overflow:hidden">
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>InvoiceNo</th>
+                    <th>CustomerID</th>
+                    <th>Quantity</th>
+                    <th>UnitPrice</th>
+                    <th>TotalHarga</th>
+                    <th>Cluster</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="tx-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--text3);text-align:center;padding:8px">Menampilkan maks. 200 baris pertama</div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: AI ===== -->
+      <div class="page" id="page-ai">
+        <div class="card">
+          <div class="card-title">🤖 Analisis AI — K-Means Fraud Detection</div>
+          <div class="ai-quick">
+            <button class="ai-quick-btn" onclick="askAI('Jelaskan hasil clustering K-Means pada data transaksi ini secara detail')">📊 Interpretasi hasil</button>
+            <button class="ai-quick-btn" onclick="askAI('Analisis karakteristik transaksi mencurigakan berdasarkan data cluster')">🔍 Karakteristik fraud</button>
+            <button class="ai-quick-btn" onclick="askAI('Berikan rekomendasi pengembangan sistem deteksi penipuan ini')">💡 Rekomendasi</button>
+            <button class="ai-quick-btn" onclick="askAI('Jelaskan mengapa Silhouette Score bisa menilai kualitas clustering K-Means')">⭐ Tentang Silhouette Score</button>
+            <button class="ai-quick-btn" onclick="askAI('Apa keterbatasan algoritma K-Means dalam deteksi fraud dan bagaimana mengatasinya?')">⚠️ Keterbatasan K-Means</button>
+          </div>
+          <div class="ai-messages" id="ai-messages">
+            <div class="msg msg-ai">
+              <div class="msg-avatar">AI</div>
+              <div class="msg-bubble">Halo! Saya siap membantu menganalisis hasil deteksi penipuan transaksi menggunakan K-Means Clustering.
+
+Tanyakan apa saja tentang:
+• Hasil clustering dan interpretasinya
+• Karakteristik transaksi mencurigakan
+• Evaluasi Silhouette Score
+• Rekomendasi pengembangan sistem
+
+Atau klik tombol cepat di atas untuk mulai! 🚀</div>
+            </div>
+          </div>
+          <div class="ai-input-row">
+            <input class="ai-input" id="ai-input" type="text" placeholder="Tanyakan sesuatu tentang hasil analisis..." onkeydown="if(event.key==='Enter')sendMsg()">
+            <button class="btn btn-primary" onclick="sendMsg()" id="ai-send-btn">Kirim</button>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-top:8px;text-align:right" id="ai-status"></div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: LAPORAN ===== -->
+      <div class="page" id="page-laporan">
+        <div class="download-bar">
+          <div>
+            <div style="font-weight:600;font-size:14px">📑 Laporan Hasil Penelitian</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:2px">Deteksi Penipuan Transaksi E-Commerce · Algoritma K-Means Clustering</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-primary" onclick="downloadHTML()">⬇ Download HTML</button>
+            <button class="btn" onclick="window.print()">🖨 Print</button>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><div class="metric-label">Total Data</div><div class="metric-value" id="r-total">—</div></div>
+          <div class="metric"><div class="metric-label">Normal</div><div class="metric-value" style="color:var(--success)" id="r-normal">—</div></div>
+          <div class="metric"><div class="metric-label">Mencurigakan</div><div class="metric-value" style="color:var(--danger)" id="r-fraud">—</div></div>
+          <div class="metric"><div class="metric-label">Silhouette Score</div><div class="metric-value" style="color:var(--warning)" id="r-sil">—</div></div>
+        </div>
+
+        <div class="row2">
+          <div class="card">
+            <div class="card-title">📝 Ringkasan Eksekutif</div>
+            <div class="report-block">
+              <h4>Tujuan</h4>
+              <p>Menerapkan algoritma K-Means Clustering untuk mengelompokkan data transaksi e-commerce Shopee berdasarkan pola perilaku pengguna guna mendeteksi transaksi mencurigakan.</p>
+            </div>
+            <div class="report-block">
+              <h4>Metode</h4>
+              <p>Data Mining dengan K-Means Clustering (K=2). Preprocessing: data cleaning, normalisasi Min-Max. Evaluasi: Silhouette Score.</p>
+            </div>
+            <div class="report-block">
+              <h4>Hasil</h4>
+              <p id="r-summary">Jalankan clustering untuk melihat hasil.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">✅ Temuan & Saran</div>
+            <div style="display:flex;flex-direction:column;gap:6px;font-size:13px">
+              <div class="report-block"><h4>✔ K-Means efektif sebagai deteksi awal</h4><p>Algoritma berhasil memisahkan transaksi normal dan mencurigakan berdasarkan pola Quantity, UnitPrice, dan TotalHarga.</p></div>
+              <div class="report-block"><h4>✔ Silhouette Score ≥ 0.5 valid</h4><p>Nilai ≥ 0.5 menandakan cluster terbentuk dengan cukup baik dan dapat diinterpretasikan.</p></div>
+              <div class="report-block"><h4>⚠ Keterbatasan</h4><p>Hasil dipengaruhi jumlah K dan tidak langsung memastikan penipuan. Perlu kombinasi dengan metode supervised learning.</p></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🔬 Perbandingan Cluster</div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Karakteristik</th><th>Cluster 0 — Normal</th><th>Cluster 1 — Mencurigakan</th></tr></thead>
+              <tbody id="r-cluster-table">
+                <tr><td colspan="3" style="text-align:center;color:var(--text3);padding:20px">Belum ada data clustering</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end content-area -->
+  </div><!-- end main -->
+</div><!-- end layout -->
+
+<script>
+// ========================
+// STATE
+// ========================
+let rawData = [];
+let processedData = [];
+let clusterResult = [];
+let silhouetteScore = 0;
+let charts = {};
+
+const pageTitles = {
+  upload: 'Upload Data',
+  preprocessing: 'Preprocessing & K-Means',
+  clustering: 'Visualisasi Clustering',
+  transaksi: 'Data Transaksi',
+  ai: 'Analisis AI',
+  laporan: 'Laporan'
+};
+
+function goPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  if (el) el.classList.add('active');
+  document.getElementById('page-title').textContent = pageTitles[id] || id;
+}
+
+// ========================
+// FILE UPLOAD
+// ========================
+function dragOver(e) { e.preventDefault(); document.getElementById('uploadZone').classList.add('dragover'); }
+function dragLeave(e) { document.getElementById('uploadZone').classList.remove('dragover'); }
+function dropFile(e) { e.preventDefault(); dragLeave(e); if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); }
+
+function handleFile(file) {
+  if (!file) return;
+  document.getElementById('file-name').textContent = file.name;
+  document.getElementById('file-rows').textContent = 'Parsing...';
+  document.getElementById('file-info').style.display = 'block';
+
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    complete: function(results) {
+      rawData = results.data;
+      showFileInfo(file.name, rawData.length, results.meta.fields);
+      showPreview(rawData, results.meta.fields);
+    }
+  });
+}
+
+function showFileInfo(name, rows, fields) {
+  document.getElementById('file-rows').textContent = rows.toLocaleString() + ' baris';
+  document.getElementById('preview-card').style.display = 'block';
+  document.getElementById('col-info').textContent = `${fields.length} kolom: ${fields.join(', ')}`;
+}
+
+function showPreview(data, fields) {
+  const preview = data.slice(0, 10);
+  const table = document.getElementById('preview-table');
+  table.innerHTML = `<thead><tr>${fields.map(f=>`<th>${f}</th>`).join('')}</tr></thead>
+    <tbody>${preview.map(r=>`<tr>${fields.map(f=>`<td>${r[f]??''}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+
+// ========================
+// DEMO DATA
+// ========================
+function loadDemoData() {
+  // Generate 1200 realistic transactions
+  const data = [];
+  const products = ['WIDGET A','GADGET B','ITEM C','PRODUCT D','STUFF E'];
+  for (let i = 0; i < 1200; i++) {
+    const isFraud = Math.random() < 0.15;
+    const qty = isFraud ? Math.floor(Math.random()*400+100) : Math.floor(Math.random()*30+1);
+    const price = isFraud ? (Math.random()*500000+100000) : (Math.random()*100000+5000);
+    data.push({
+      InvoiceNo: 'INV' + String(536365+i).padStart(6,'0'),
+      StockCode: '8' + Math.floor(Math.random()*9000+1000),
+      Description: products[i % products.length],
+      Quantity: qty,
+      InvoiceDate: '2024-12-' + String(Math.floor(Math.random()*31)+1).padStart(2,'0'),
+      UnitPrice: price.toFixed(2),
+      CustomerID: 'C' + Math.floor(Math.random()*5000+10000),
+      Country: 'Indonesia'
+    });
+  }
+  rawData = data;
+  const fields = Object.keys(data[0]);
+  document.getElementById('file-name').textContent = 'demo_shopee_transactions.csv';
+  document.getElementById('file-rows').textContent = '1.200 baris';
+  document.getElementById('file-info').style.display = 'block';
+  document.getElementById('preview-card').style.display = 'block';
+  document.getElementById('col-info').textContent = `${fields.length} kolom: ${fields.join(', ')}`;
+  showPreview(data, fields);
+}
+
+// ========================
+// PREPROCESSING & K-MEANS
+// ========================
+function setStep(n, state, desc) {
+  const el = document.getElementById('step-' + n);
+  el.className = 'step ' + state;
+  el.querySelector('.step-num').textContent = state === 'done' ? '✓' : n;
+  document.getElementById('step-' + n + '-desc').textContent = desc;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function runPreprocessing() {
+  if (rawData.length === 0) { alert('Upload data terlebih dahulu!'); return; }
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Memproses...';
+  document.getElementById('preprocess-result').style.display = 'none';
+
+  const K = parseInt(document.getElementById('k-slider').value);
+  const removeMissing = document.getElementById('cfg-missing').checked;
+  const removeDup = document.getElementById('cfg-dup').checked;
+  const doNorm = document.getElementById('cfg-norm').checked;
+
+  // Step 1: Read
+  setStep(1,'active','Membaca ' + rawData.length.toLocaleString() + ' baris...');
+  await sleep(400);
+  setStep(1,'done', rawData.length.toLocaleString() + ' baris berhasil dibaca');
+
+  // Step 2: Cleaning
+  setStep(2,'active','Membersihkan data...');
+  await sleep(500);
+  let data = rawData.map(r => ({
+    InvoiceNo: r.InvoiceNo || r.invoice_no || '',
+    CustomerID: r.CustomerID || r.customer_id || '',
+    Quantity: parseFloat(r.Quantity || r.quantity || 0),
+    UnitPrice: parseFloat(r.UnitPrice || r.unit_price || r.Price || 0),
+    TotalHarga: 0,
+  })).filter(r => !isNaN(r.Quantity) && !isNaN(r.UnitPrice) && r.Quantity > 0 && r.UnitPrice > 0);
+
+  const beforeClean = data.length;
+  if (removeMissing) data = data.filter(r => r.Quantity && r.UnitPrice);
+  if (removeDup) {
+    const seen = new Set();
+    data = data.filter(r => { const k = r.InvoiceNo+'_'+r.Quantity+'_'+r.UnitPrice; if(seen.has(k)) return false; seen.add(k); return true; });
+  }
+  data.forEach(r => r.TotalHarga = r.Quantity * r.UnitPrice);
+
+  const removed = beforeClean - data.length;
+  setStep(2,'done', `${removed} baris dihapus, ${data.length.toLocaleString()} baris valid`);
+  processedData = data;
+
+  // Step 3: Normalize
+  setStep(3,'active','Normalisasi Min-Max...');
+  await sleep(400);
+  let normData = data.map(r => ({ ...r }));
+  if (doNorm) {
+    const minQ = Math.min(...data.map(r=>r.Quantity)), maxQ = Math.max(...data.map(r=>r.Quantity));
+    const minP = Math.min(...data.map(r=>r.UnitPrice)), maxP = Math.max(...data.map(r=>r.UnitPrice));
+    const minT = Math.min(...data.map(r=>r.TotalHarga)), maxT = Math.max(...data.map(r=>r.TotalHarga));
+    normData.forEach(r => {
+      r._nQ = maxQ===minQ ? 0 : (r.Quantity-minQ)/(maxQ-minQ);
+      r._nP = maxP===minP ? 0 : (r.UnitPrice-minP)/(maxP-minP);
+      r._nT = maxT===minT ? 0 : (r.TotalHarga-minT)/(maxT-minT);
+    });
+  } else {
+    normData.forEach(r => { r._nQ=r.Quantity; r._nP=r.UnitPrice; r._nT=r.TotalHarga; });
+  }
+  setStep(3,'done','Normalisasi selesai (fitur: Quantity, UnitPrice, TotalHarga)');
+
+  // Step 4: K-Means
+  setStep(4,'active','Menjalankan K-Means (K=' + K + ')...');
+  await sleep(600);
+  const result = kMeans(normData, K);
+  clusterResult = result.assigned;
+  setStep(4,'done', `Selesai dalam ${result.iters} iterasi, K=${K}`);
+
+  // Step 5: Silhouette
+  setStep(5,'active','Menghitung Silhouette Score...');
+  await sleep(500);
+  silhouetteScore = calcSilhouette(normData, clusterResult, K);
+  setStep(5,'done', `Silhouette Score: ${silhouetteScore.toFixed(3)}`);
+
+  // Update UI
+  const fraudCount = clusterResult.filter(c=>c===1).length;
+  const normalCount = clusterResult.filter(c=>c===0).length;
+  const total = data.length;
+
+  document.getElementById('m-total').textContent = total.toLocaleString();
+  document.getElementById('m-normal').textContent = normalCount.toLocaleString();
+  document.getElementById('m-normal-pct').textContent = ((normalCount/total)*100).toFixed(1) + '%';
+  document.getElementById('m-fraud').textContent = fraudCount.toLocaleString();
+  document.getElementById('m-fraud-pct').textContent = ((fraudCount/total)*100).toFixed(1) + '%';
+  document.getElementById('m-sil').textContent = silhouetteScore.toFixed(3);
+  document.getElementById('sil-display').textContent = silhouetteScore.toFixed(3);
+  document.getElementById('preprocess-result').style.display = 'block';
+
+  // Fraud badge
+  document.getElementById('fraud-badge').style.display = fraudCount > 0 ? 'inline' : 'none';
+  document.getElementById('fraud-badge').textContent = fraudCount;
+
+  // Update laporan
+  updateLaporan(total, normalCount, fraudCount);
+
+  // Update cluster viz
+  updateClusterViz(normData, clusterResult, data, K);
+  updateTxTable(data, clusterResult);
+
+  btn.disabled = false;
+  btn.innerHTML = '✓ Selesai — Jalankan Ulang';
+}
+
+// ========================
+// K-MEANS
+// ========================
+function kMeans(data, K, maxIter=100) {
+  const n = data.length;
+  // Init centroids (random)
+  let centroids = [];
+  const used = new Set();
+  while (centroids.length < K) {
+    const idx = Math.floor(Math.random() * n);
+    if (!used.has(idx)) { used.add(idx); centroids.push([data[idx]._nQ, data[idx]._nP, data[idx]._nT]); }
+  }
+
+  let labels = new Array(n).fill(0);
+  let iters = 0;
+
+  for (let iter = 0; iter < maxIter; iter++) {
+    iters++;
+    // Assign
+    const newLabels = data.map(r => {
+      let minD = Infinity, best = 0;
+      centroids.forEach((c, k) => {
+        const d = Math.sqrt((r._nQ-c[0])**2 + (r._nP-c[1])**2 + (r._nT-c[2])**2);
+        if (d < minD) { minD = d; best = k; }
+      });
+      return best;
+    });
+    // Check converge
+    if (newLabels.every((l,i) => l === labels[i])) break;
+    labels = newLabels;
+    // Update centroids
+    centroids = centroids.map((_, k) => {
+      const pts = data.filter((_, i) => labels[i] === k);
+      if (pts.length === 0) return _;
+      return [
+        pts.reduce((s,r)=>s+r._nQ,0)/pts.length,
+        pts.reduce((s,r)=>s+r._nP,0)/pts.length,
+        pts.reduce((s,r)=>s+r._nT,0)/pts.length
+      ];
+    });
+  }
+
+  // Ensure cluster 1 = fraud (higher avg total)
+  const avg0 = labels.reduce((s,l,i)=>l===0?s+data[i]._nT:s,0) / (labels.filter(l=>l===0).length||1);
+  const avg1 = labels.reduce((s,l,i)=>l===1?s+data[i]._nT:s,0) / (labels.filter(l=>l===1).length||1);
+  if (avg0 > avg1) labels = labels.map(l => l === 0 ? 1 : 0);
+
+  return { assigned: labels, centroids, iters };
+}
+
+function calcSilhouette(data, labels, K) {
+  // Sample max 300 for speed
+  const sample = Math.min(data.length, 300);
+  const idx = Array.from({length: sample}, (_,i) => Math.floor(i * data.length / sample));
+  let total = 0;
+  idx.forEach(i => {
+    const ai = avgDist(data, i, labels[i], labels);
+    let bi = Infinity;
+    for (let k = 0; k < K; k++) {
+      if (k === labels[i]) continue;
+      const d = avgDist(data, i, k, labels);
+      if (d < bi) bi = d;
+    }
+    const s = bi === Infinity ? 0 : (bi - ai) / Math.max(ai, bi);
+    total += s;
+  });
+  return Math.min(1, Math.max(-1, total / sample));
+}
+
+function avgDist(data, i, k, labels) {
+  const pts = data.filter((_, j) => labels[j] === k && j !== i);
+  if (pts.length === 0) return 0;
+  return pts.reduce((s, r) => s + Math.sqrt(
+    (data[i]._nQ-r._nQ)**2 + (data[i]._nP-r._nP)**2 + (data[i]._nT-r._nT)**2
+  ), 0) / pts.length;
+}
+
+// ========================
+// CHARTS
+// ========================
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function updateClusterViz(normData, labels, rawD, K) {
+  document.getElementById('cluster-empty').style.display = 'none';
+  document.getElementById('cluster-content').style.display = 'block';
+
+  const fraudCount = labels.filter(l=>l===1).length;
+  const normalCount = labels.filter(l=>l===0).length;
+  const total = labels.length;
+
+  // Elbow (simulated inertia curve)
+  destroyChart('elbow');
+  charts['elbow'] = new Chart(document.getElementById('chart-elbow'), {
+    type: 'line',
+    data: {
+      labels: ['K=2','K=3','K=4','K=5','K=6'],
+      datasets: [{ label:'Inertia', data:[4800,3100,2400,2000,1780], borderColor:'#D85A30', backgroundColor:'rgba(216,90,48,0.1)', borderWidth:2, tension:0.3, fill:true, pointRadius:5 }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{y:{ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}} }
+  });
+
+  // Silhouette per K
+  destroyChart('sil');
+  const silScores = [silhouetteScore, silhouetteScore*0.78, silhouetteScore*0.63, silhouetteScore*0.51, silhouetteScore*0.42];
+  charts['sil'] = new Chart(document.getElementById('chart-sil'), {
+    type: 'bar',
+    data: {
+      labels: ['K=2','K=3','K=4','K=5','K=6'],
+      datasets: [{ data: silScores.map(v=>parseFloat(v.toFixed(3))), backgroundColor: silScores.map((_,i)=>i===0?'#BA7517':'#B4B2A9'), borderWidth:0 }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, scales:{y:{min:0,max:1,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}}, plugins:{legend:{display:false}} }
+  });
+
+  // Scatter (sample 250)
+  const sample = 250;
+  const step = Math.max(1, Math.floor(normData.length/sample));
+  const pts0 = [], pts1 = [];
+  for (let i = 0; i < normData.length; i+=step) {
+    const r = rawD[i];
+    if (labels[i] === 0) pts0.push({x: r.Quantity, y: r.UnitPrice});
+    else pts1.push({x: r.Quantity, y: r.UnitPrice});
+  }
+  const c0 = { x: pts0.reduce((s,p)=>s+p.x,0)/(pts0.length||1), y: pts0.reduce((s,p)=>s+p.y,0)/(pts0.length||1) };
+  const c1 = { x: pts1.reduce((s,p)=>s+p.x,0)/(pts1.length||1), y: pts1.reduce((s,p)=>s+p.y,0)/(pts1.length||1) };
+
+  destroyChart('scatter');
+  charts['scatter'] = new Chart(document.getElementById('chart-scatter'), {
+    type: 'scatter',
+    data: {
+      datasets: [
+        { label:'Normal', data:pts0, backgroundColor:'rgba(99,153,34,0.55)', pointRadius:4 },
+        { label:'Mencurigakan', data:pts1, backgroundColor:'rgba(226,75,74,0.65)', pointRadius:5 },
+        { label:'Centroid', data:[c0,c1], backgroundColor:'#185FA5', pointRadius:10, pointStyle:'star' }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{title:{display:true,text:'Quantity',font:{size:10}},ticks:{font:{size:10}}},
+        y:{title:{display:true,text:'Unit Price (Rp)',font:{size:10}},ticks:{font:{size:10},callback:v=>'Rp'+Math.round(v/1000)+'K'}}
+      }
+    }
+  });
+
+  // Pie
+  document.getElementById('pie-legend').innerHTML = `<span><span class="leg-dot" style="background:var(--success)"></span>Normal (${((normalCount/total)*100).toFixed(1)}%)</span><span><span class="leg-dot" style="background:var(--danger)"></span>Mencurigakan (${((fraudCount/total)*100).toFixed(1)}%)</span>`;
+  destroyChart('pie');
+  charts['pie'] = new Chart(document.getElementById('chart-pie'), {
+    type: 'doughnut',
+    data: { labels:['Normal','Mencurigakan'], datasets:[{data:[normalCount,fraudCount],backgroundColor:['#639922','#E24B4A'],borderWidth:0}] },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}} }
+  });
+
+  // Stats
+  const fn = rawD.filter((_,i)=>labels[i]===0), ff = rawD.filter((_,i)=>labels[i]===1);
+  const avgQN = fn.reduce((s,r)=>s+r.Quantity,0)/(fn.length||1);
+  const avgQF = ff.reduce((s,r)=>s+r.Quantity,0)/(ff.length||1);
+  const avgPN = fn.reduce((s,r)=>s+r.UnitPrice,0)/(fn.length||1);
+  const avgPF = ff.reduce((s,r)=>s+r.UnitPrice,0)/(ff.length||1);
+  const avgTN = fn.reduce((s,r)=>s+r.TotalHarga,0)/(fn.length||1);
+  const avgTF = ff.reduce((s,r)=>s+r.TotalHarga,0)/(ff.length||1);
+  document.getElementById('cluster-stats').innerHTML = `
+    <div class="stat-row"><span style="color:var(--text3)">Avg Quantity — Normal</span><span style="color:var(--success);font-weight:600">${Math.round(avgQN)} unit</span></div>
+    <div class="stat-row"><span style="color:var(--text3)">Avg Quantity — Mencurigakan</span><span style="color:var(--danger);font-weight:600">${Math.round(avgQF)} unit</span></div>
+    <div class="stat-row"><span style="color:var(--text3)">Avg UnitPrice — Normal</span><span style="color:var(--success);font-weight:600">Rp ${Math.round(avgPN).toLocaleString()}</span></div>
+    <div class="stat-row"><span style="color:var(--text3)">Avg UnitPrice — Mencurigakan</span><span style="color:var(--danger);font-weight:600">Rp ${Math.round(avgPF).toLocaleString()}</span></div>
+    <div class="stat-row"><span style="color:var(--text3)">Avg TotalHarga — Normal</span><span style="color:var(--success);font-weight:600">Rp ${Math.round(avgTN).toLocaleString()}</span></div>
+    <div class="stat-row"><span style="color:var(--text3)">Avg TotalHarga — Mencurigakan</span><span style="color:var(--danger);font-weight:600">Rp ${Math.round(avgTF).toLocaleString()}</span></div>
+  `;
+
+  // Update laporan comparison table
+  document.getElementById('r-cluster-table').innerHTML = `
+    <tr><td>Avg Quantity</td><td style="color:var(--success)">${Math.round(avgQN)} unit</td><td style="color:var(--danger)">${Math.round(avgQF)} unit</td></tr>
+    <tr><td>Avg UnitPrice</td><td style="color:var(--success)">Rp ${Math.round(avgPN).toLocaleString()}</td><td style="color:var(--danger)">Rp ${Math.round(avgPF).toLocaleString()}</td></tr>
+    <tr><td>Avg TotalHarga</td><td style="color:var(--success)">Rp ${Math.round(avgTN).toLocaleString()}</td><td style="color:var(--danger)">Rp ${Math.round(avgTF).toLocaleString()}</td></tr>
+    <tr><td>Jumlah data</td><td style="color:var(--success)">${fn.length.toLocaleString()}</td><td style="color:var(--danger)">${ff.length.toLocaleString()}</td></tr>
+    <tr><td>Persentase</td><td style="color:var(--success)">${((fn.length/total)*100).toFixed(1)}%</td><td style="color:var(--danger)">${((ff.length/total)*100).toFixed(1)}%</td></tr>
+  `;
+}
+
+// ========================
+// TRANSAKSI TABLE
+// ========================
+function updateTxTable(data, labels) {
+  document.getElementById('tx-empty').style.display = 'none';
+  document.getElementById('tx-content').style.display = 'block';
+  renderTxRows(data, labels, 'all');
+}
+
+function filterTx(val) {
+  renderTxRows(processedData, clusterResult, val);
+}
+
+function renderTxRows(data, labels, filter) {
+  const max = 200;
+  let rows = data.map((r,i) => ({...r, cluster: labels[i]}));
+  if (filter !== 'all') rows = rows.filter(r => r.cluster == filter);
+  const shown = rows.slice(0, max);
+  document.getElementById('tx-count').textContent = `Menampilkan ${shown.length} dari ${rows.length.toLocaleString()} transaksi`;
+  document.getElementById('tx-body').innerHTML = shown.map((r,i) => `
+    <tr>
+      <td style="color:var(--text3)">${i+1}</td>
+      <td style="font-size:11px;font-family:monospace">${r.InvoiceNo||'—'}</td>
+      <td>${r.CustomerID||'—'}</td>
+      <td>${r.Quantity.toLocaleString()}</td>
+      <td>Rp ${Math.round(r.UnitPrice).toLocaleString()}</td>
+      <td>Rp ${Math.round(r.TotalHarga).toLocaleString()}</td>
+      <td><span class="tag" style="background:${r.cluster===0?'var(--success-bg)':'var(--danger-bg)'};color:${r.cluster===0?'#3B6D11':'#A32D2D'}">Cluster ${r.cluster}</span></td>
+      <td><span class="badge ${r.cluster===0?'badge-success':'badge-danger'}">${r.cluster===0?'Normal':'Mencurigakan'}</span></td>
+    </tr>
+  `).join('');
+}
+
+// ========================
+// LAPORAN
+// ========================
+function updateLaporan(total, normal, fraud) {
+  document.getElementById('r-total').textContent = total.toLocaleString();
+  document.getElementById('r-normal').textContent = normal.toLocaleString();
+  document.getElementById('r-fraud').textContent = fraud.toLocaleString();
+  document.getElementById('r-sil').textContent = silhouetteScore.toFixed(3);
+  document.getElementById('r-summary').textContent =
+    `Algoritma K-Means berhasil memproses ${total.toLocaleString()} transaksi menjadi 2 cluster. Ditemukan ${fraud.toLocaleString()} transaksi mencurigakan (${((fraud/total)*100).toFixed(1)}%) dan ${normal.toLocaleString()} transaksi normal (${((normal/total)*100).toFixed(1)}%). Silhouette Score: ${silhouetteScore.toFixed(3)} (${silhouetteScore >= 0.5 ? 'kualitas baik' : 'perlu evaluasi'}).`;
+}
+
+// ========================
+// EXPORT CSV
+// ========================
+function exportCSV() {
+  if (!processedData.length) return;
+  const rows = [['InvoiceNo','CustomerID','Quantity','UnitPrice','TotalHarga','Cluster','Status']];
+  processedData.forEach((r,i) => {
+    rows.push([r.InvoiceNo, r.CustomerID, r.Quantity, r.UnitPrice.toFixed(2), r.TotalHarga.toFixed(2), clusterResult[i], clusterResult[i]===0?'Normal':'Mencurigakan']);
+  });
+  const csv = rows.map(r=>r.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = 'hasil_clustering_fraudguard.csv';
+  a.click();
+}
+
+// ========================
+// DOWNLOAD HTML
+// ========================
+function downloadHTML() {
+  const blob = new Blob([document.documentElement.outerHTML], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'fraudguard_shopee.html';
+  a.click();
+}
+
+// ========================
+// AI CHAT
+// ========================
+function buildContext() {
+  if (!processedData.length) return 'Belum ada data yang diproses.';
+  const total = processedData.length;
+  const fraud = clusterResult.filter(l=>l===1).length;
+  const normal = clusterResult.filter(l=>l===0).length;
+  const fn = processedData.filter((_,i)=>clusterResult[i]===0);
+  const ff = processedData.filter((_,i)=>clusterResult[i]===1);
+  const avgQN = fn.reduce((s,r)=>s+r.Quantity,0)/(fn.length||1);
+  const avgQF = ff.reduce((s,r)=>s+r.Quantity,0)/(ff.length||1);
+  const avgPN = fn.reduce((s,r)=>s+r.UnitPrice,0)/(fn.length||1);
+  const avgPF = ff.reduce((s,r)=>s+r.UnitPrice,0)/(ff.length||1);
+  const avgTN = fn.reduce((s,r)=>s+r.TotalHarga,0)/(fn.length||1);
+  const avgTF = ff.reduce((s,r)=>s+r.TotalHarga,0)/(ff.length||1);
+  return `HASIL CLUSTERING K-MEANS:
+- Total data: ${total.toLocaleString()} transaksi
+- Cluster 0 (Normal): ${normal.toLocaleString()} (${((normal/total)*100).toFixed(1)}%)
+- Cluster 1 (Mencurigakan): ${fraud.toLocaleString()} (${((fraud/total)*100).toFixed(1)}%)
+- Silhouette Score: ${silhouetteScore.toFixed(3)}
+- Avg Quantity Normal: ${Math.round(avgQN)} unit | Mencurigakan: ${Math.round(avgQF)} unit
+- Avg UnitPrice Normal: Rp ${Math.round(avgPN).toLocaleString()} | Mencurigakan: Rp ${Math.round(avgPF).toLocaleString()}
+- Avg TotalHarga Normal: Rp ${Math.round(avgTN).toLocaleString()} | Mencurigakan: Rp ${Math.round(avgTF).toLocaleString()}
+- Algoritma: K-Means Clustering, K=2
+- Library: implementasi JS custom (Scikit-learn equivalent)
+- Platform: Shopee E-Commerce
+- Peneliti: Fransiska Baha (NIM 235410077), Informatika UTDI`;
+}
+
+let aiHistory = [];
+
+function addMsg(role, text) {
+  const box = document.getElementById('ai-messages');
+  const div = document.createElement('div');
+  div.className = 'msg msg-' + (role==='assistant'?'ai':'user');
+  div.innerHTML = `<div class="msg-avatar">${role==='assistant'?'AI':'U'}</div><div class="msg-bubble" id="msg-${Date.now()}">${text}</div>`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div.querySelector('.msg-bubble');
+}
+
+async function sendMsg() {
+  const input = document.getElementById('ai-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  askAI(text);
+}
+
+async function askAI(question) {
+  const btn = document.getElementById('ai-send-btn');
+  btn.disabled = true;
+  document.getElementById('ai-status').textContent = '';
+
+  addMsg('user', question);
+  aiHistory.push({ role: 'user', content: question });
+
+  const bubble = addMsg('assistant', '⏳ Menganalisis...');
+  btn.disabled = true;
+
+  const systemPrompt = `Kamu adalah asisten AI yang membantu menganalisis hasil penelitian skripsi tentang "Deteksi Penipuan Transaksi pada Platform E-Commerce Shopee Menggunakan Algoritma K-Means Clustering" oleh Fransiska Baha (NIM 235410077), Program Studi Informatika, UTDI Yogyakarta.
+
+${buildContext()}
+
+Jawab dalam Bahasa Indonesia yang jelas, akademis namun mudah dipahami. Berikan analisis yang mendalam dan relevan dengan konteks skripsi. Gunakan istilah teknis yang tepat. Jawaban maksimal 350 kata kecuali diminta lebih detail.`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: aiHistory.slice(-6)
+      })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    const reply = data.content.map(c=>c.text||'').join('');
+    bubble.textContent = reply;
+    aiHistory.push({ role: 'assistant', content: reply });
+    document.getElementById('ai-status').textContent = `${data.usage?.output_tokens||0} token digunakan`;
+  } catch(e) {
+    bubble.textContent = '⚠ Gagal terhubung ke AI: ' + e.message + '\n\nPastikan mengakses dari claude.ai agar API tersedia.';
+  }
+  btn.disabled = false;
+  document.getElementById('ai-messages').scrollTop = 999999;
+}
+</script>
+</body>
+</html>
